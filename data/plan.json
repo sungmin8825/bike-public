@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "name": "실내자전거 예시 계획",
+  "start": "2000-01-03",
+  "coachNote": "게임 기능을 체험할 수 있는 예시 일정입니다.",
+  "weeks": [
+    {
+      "theme": "예시 주간 일정",
+      "days": {
+        "mon": { "type": "easy", "title": "가볍게 시작", "minutes": 15, "hr": [0.5, 0.6] },
+        "wed": { "type": "zone2", "title": "일정하게 타기", "minutes": 20, "hr": [0.6, 0.7] },
+        "sat": {
+          "type": "cadence", "title": "페달 속도 바꾸기", "minutes": 18,
+          "steps": [
+            { "label": "워밍업", "min": 5, "hr": [0.5, 0.6] },
+            { "repeat": 3, "steps": [
+              { "label": "조금 빠르게", "min": 1, "hr": [0.6, 0.7] },
+              { "label": "편하게", "min": 2, "hr": [0.5, 0.6] }
+            ] },
+            { "label": "마무리", "min": 4, "hr": [0.5, 0.6] }
+          ]
+        }
+      }
+    }
+  ]
+}

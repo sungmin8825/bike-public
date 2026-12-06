@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실내자전거 연결 테스트</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #182029; --panel2: #1f2a35; --line: #2c3a48;
+    --text: #e8eef4; --dim: #8a9aab; --accent: #ff7a1a; --ok: #3ccf7a; --warn: #ffc23d; --bad: #ff5d5d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif; font-size: 15px; line-height: 1.5;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--dim); font-weight: 600; letter-spacing: .02em; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .pill { padding: 3px 12px; border-radius: 999px; font-size: 13px; background: var(--panel2); color: var(--dim); }
+  .pill.connected { background: #173a28; color: var(--ok); }
+  .pill.searching, .pill.connecting, .pill.reconnecting { background: #3a3117; color: var(--warn); }
+  .pill.lost { background: #3a1919; color: var(--bad); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: inline-block; transition: background .1s; }
+  .dot.on { background: var(--ok); }
+  .rate { font-size: 13px; color: var(--dim); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit; border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+    padding: 9px 16px; border-radius: 8px; cursor: pointer;
+  }
+  button:hover { border-color: var(--dim); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a0d00; font-weight: 700; }
+  button:disabled { opacity: .4; cursor: default; }
+  .hint { color: var(--dim); font-size: 14px; margin: 12px 0 0; padding-left: 18px; }
+  .hint li { margin: 2px 0; }
+  .warn-box { background: #3a1919; border: 1px solid #6b2a2a; color: #ffd0d0; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  #verdict { border-left: 4px solid var(--line); }
+  #verdict.ok { border-left-color: var(--ok); }
+  #verdict.warn { border-left-color: var(--warn); }
+  #verdict.bad { border-left-color: var(--bad); }
+  #verdict-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  #verdict-body p { margin: 4px 0; color: var(--dim); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .tile { background: var(--panel2); border-radius: 10px; padding: 12px 14px; transition: opacity .3s; }
+  .tile.stale { opacity: .35; }
+  .tile .label { font-size: 13px; color: var(--dim); }
+  .tile .value { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .tile .unit { font-size: 14px; color: var(--dim); margin-left: 3px; font-weight: 400; }
+  .tile.big .value { color: var(--accent); }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; }
+  dt { color: var(--dim); }
+  dd { margin: 0; word-break: break-all; }
+  .svc { margin-bottom: 10px; font-size: 14px; }
+  .svc-name { font-weight: 600; }
+  .svc-name .tag { font-size: 12px; padding: 1px 7px; border-radius: 6px; margin-left: 6px; background: var(--panel2); color: var(--dim); }
+  .svc-name .tag.std { background: #173a28; color: var(--ok); }
+  .svc-name .tag.vendor { background: #3a3117; color: var(--warn); }
+  .svc ul { margin: 4px 0 0; padding-left: 18px; color: var(--dim); }
+  .svc code { color: var(--text); }
+  .cnt { color: var(--ok); }
+  pre#log {
+    margin: 0; max-height: 360px; overflow: auto; background: #0a0e12; border-radius: 8px; padding: 10px 12px;
+    font: 12.5px/1.55 Consolas, "D2Coding", monospace; color: #b9c7d4; white-space: pre-wrap;
+  }
+  #cp-log { font-size: 14px; color: var(--dim); margin-top: 10px; min-height: 1.5em; }
+  #cp-log .ok { color: var(--ok); }
+  #cp-log .bad { color: var(--bad); }
+  .muted { color: var(--dim); font-size: 14px; }
+  [hidden] { display: none !important; }
+  kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>실내자전거 연결 테스트</h1>
+    <span id="status" class="pill">대기 중</span>
+    <span class="dot" id="pulse" title="패킷이 들어올 때마다 깜빡임"></span>
+    <span class="rate" id="rate"></span>
+  </header>
+
+  <div class="warn-box" id="no-bt" hidden>
+    이 브라우저는 블루투스 연결을 지원하지 않아요. <b>크롬</b>이나 <b>엣지</b>로 열어주세요.
+    (주소: <code id="here"></code>)
+  </div>
+
+  <section class="panel">
+    <div class="buttons">
+      <button class="primary" id="btn-fit">자전거 찾기</button>
+      <button id="btn-all">모든 블루투스 기기 보기</button>
+      <button id="btn-sim">가상 자전거로 테스트</button>
+      <button id="btn-off" disabled>연결 끊기</button>
+    </div>
+    <ul class="hint">
+      <li>자전거 계기판을 켜고 <b>페달을 몇 바퀴 돌려서</b> 깨워두세요.</li>
+      <li>휴대폰 앱(마이후쉬, 키노맵, 전용 앱 등)에 연결돼 있으면 <b>먼저 끊어야</b> PC에서 보여요.</li>
+      <li>윈도우 블루투스 설정에서 따로 페어링하지 마세요. 이 페이지에서 바로 연결해요.</li>
+      <li>"자전거 찾기" 목록에 안 나오면 "모든 블루투스 기기 보기"로 찾아보세요. 이름이 <code>FS-</code>로 시작하거나 영문·숫자 조합일 수 있어요.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="verdict" hidden>
+    <div id="verdict-title"></div>
+    <div id="verdict-body"></div>
+  </section>
+
+  <section class="panel">
+    <h2>실시간 값</h2>
+    <div class="tiles">
+      <div class="tile big" data-k="speed"><div class="label">속도</div><div class="value">–<span class="unit">km/h</span></div></div>
+      <div class="tile big" data-k="cadence"><div class="label">케이던스 (페달 회전)</div><div class="value">–<span class="unit">rpm</span></div></div>
+      <div class="tile big" data-k="power"><div class="label">파워</div><div class="value">–<span class="unit">W</span></div></div>
+      <div class="tile" data-k="resistance"><div class="label">저항</div><div class="value">–<span class="unit"></span></div></div>
+      <div class="tile" data-k="hr"><div class="label">심박</div><div class="value">–<span class="unit">bpm</span></div></div>
+      <div class="tile" data-k="distance"><div class="label">거리</div><div class="value">–<span class="unit">km</span></div></div>
+      <div class="tile" data-k="elapsed"><div class="label">시간</div><div class="value">–<span class="unit"></span></div></div>
+    </div>
+    <div class="row" id="sim-panel" hidden style="margin-top:12px">
+      <span class="muted">가상 페달 속도: <b id="sim-cad">0</b> rpm</span>
+      <button id="sim-down">− 느리게</button>
+      <button id="sim-up">+ 빠르게</button>
+      <span class="muted">키보드 <kbd>↑</kbd> <kbd>↓</kbd> 도 돼요</span>
+    </div>
+  </section>
+
+  <section class="panel" id="cp-panel" hidden>
+    <h2>저항 자동 제어 테스트 (언덕 느낌 나는지)</h2>
+    <p class="muted" style="margin:0 0 10px">페달을 일정하게 밟으면서 1번을 누르고, 경사 버튼을 눌러보세요. 페달이 실제로 무거워지면 게임에서 언덕을 느낄 수 있어요.</p>
+    <div class="buttons">
+      <button id="cp-take">1. 제어 권한 받기</button>
+      <button data-grade="0">경사 0%</button>
+      <button data-grade="4">경사 4%</button>
+      <button data-grade="8">경사 8%</button>
+      <button data-grade="12">경사 12%</button>
+      <button data-power="100">ERG 100W</button>
+      <button data-power="200">ERG 200W</button>
+      <button data-res="low">저항 낮게</button>
+      <button data-res="high">저항 높게</button>
+    </div>
+    <div id="cp-log"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>기기 정보</h2>
+      <dl id="info"><dt>상태</dt><dd>아직 연결 안 함</dd></dl>
+    </section>
+    <section class="panel">
+      <h2>블루투스 서비스 (받은 패킷 수)</h2>
+      <div id="services" class="muted">연결하면 여기에 자전거가 내보내는 채널 목록이 나와요.</div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">원본 패킷 로그 (최신이 위)</h2>
+      <div class="buttons">
+        <button id="btn-copy">보고서 복사</button>
+        <button id="btn-save">보고서 저장 (.txt)</button>
+        <button id="btn-clear">로그 지우기</button>
+      </div>
+    </div>
+    <pre id="log">아직 받은 패킷이 없어요.</pre>
+  </section>
+</main>
+
+<script type="module">
+import { BikeConnection, SimulatedBike, nameOf, isStandardService } from './src/ble.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+
+let conn = null;
+let log = [];
+let chrCount = {};
+let recent = []; // 최근 1초 패킷 시각 (초당 패킷 수 표시용)
+
+const STATUS_TEXT = { idle: '대기 중', searching: '찾는 중', connecting: '연결 중', connected: '연결됨', reconnecting: '재연결 중', lost: '끊김' };
+const LABELS = {
+  speed: ['속도', 'km/h'], cadence: ['케이던스', 'rpm'], power: ['파워', 'W'], resistance: ['저항', ''],
+  hr: ['심박', 'bpm'], distance: ['거리', 'm'], elapsed: ['시간', 's'], kcal: ['칼로리', 'kcal'],
+};
+
+if (!BikeConnection.supported) {
+  $('#no-bt').hidden = false;
+  $('#here').textContent = location.href;
+  $('#btn-fit').disabled = $('#btn-all').disabled = true;
+}
+
+function reset() {
+  log = []; chrCount = {}; recent = [];
+  renderLog(); renderTiles(); $('#cp-log').textContent = '';
+}
+
+async function start(kind) {
+  conn?.dispose();
+  reset();
+  conn = kind === 'sim' ? new SimulatedBike() : new BikeConnection();
+  conn.on('status', setStatus).on('raw', onRaw).on('data', renderTiles).on('control', onControl);
+  $('#sim-panel').hidden = kind !== 'sim';
+  try {
+    await conn.connect({ all: kind === 'all' });
+  } catch (e) {
+    if (e.name === 'NotFoundError') setStatus('idle', '선택을 취소했어요. 목록에 자전거가 없으면 위 체크리스트를 확인해보세요.');
+    else setStatus('lost', `연결 실패: ${e.message}`);
+  }
+}
+
+function setStatus(state, text) {
+  const pill = $('#status');
+  pill.className = `pill ${state}`;
+  pill.textContent = STATUS_TEXT[state] ?? state;
+  pill.title = text;
+  $('#btn-off').disabled = !['connected', 'reconnecting', 'connecting'].includes(state);
+  if (state === 'connected') renderInfo();
+  renderVerdict(state, text);
+}
+
+function onRaw(entry) {
+  log.push(entry);
+  if (log.length > 400) log.splice(0, log.length - 400);
+  if (entry.hex) {
+    chrCount[entry.chr] = (chrCount[entry.chr] || 0) + 1;
+    recent.push(entry.time);
+    const dot = $('#pulse');
+    dot.classList.add('on');
+    clearTimeout(dot._t);
+    dot._t = setTimeout(() => dot.classList.remove('on'), 90);
+  }
+  scheduleLog();
+}
+
+function cpNote(ok, text) {
+  const el = document.createElement('div');
+  el.className = ok ? 'ok' : 'bad';
+  el.textContent = text;
+  $('#cp-log').prepend(el);
+}
+const onControl = (r) => cpNote(r.ok, `자전거 응답: ${r.text}`);
+
+// ---- 실시간 값 ----
+const fmt = {
+  speed: (v) => v.toFixed(1),
+  cadence: (v) => Math.round(v),
+  power: (v) => Math.round(v),
+  resistance: (v) => Math.round(v),
+  hr: (v) => Math.round(v),
+  distance: (v) => (v / 1000).toFixed(2),
+  elapsed: (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`,
+};
+
+function renderTiles() {
+  const st = conn?.state ?? {};
+  const now = Date.now();
+  for (const tile of $$('.tile')) {
+    const k = tile.dataset.k;
+    const v = st[k];
+    const valueEl = tile.querySelector('.value');
+    valueEl.firstChild.textContent = v == null ? '–' : fmt[k](v);
+    const at = conn?.fieldSource?.[k]?.at ?? 0;
+    tile.classList.toggle('stale', v == null || now - at > 3000);
+  }
+}
+
+// ---- 판정 ----
+function el(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+
+function renderVerdict(state, statusText) {
+  const box = $('#verdict');
+  const title = $('#verdict-title');
+  const body = $('#verdict-body');
+  if (!conn || state === 'idle' && !conn.info.services.length) {
+    box.hidden = !statusText;
+    box.className = 'panel';
+    title.textContent = statusText || '';
+    body.replaceChildren();
+    return;
+  }
+  box.hidden = false;
+  if (state !== 'connected') {
+    box.className = `panel ${state === 'lost' ? 'bad' : 'warn'}`;
+    title.textContent = statusText;
+    body.replaceChildren();
+    return;
+  }
+  const info = conn.info;
+  const ids = new Set(info.services.map((s) => s.id));
+  const chars = info.services.flatMap((s) => s.chars.map((c) => ({ ...c, svc: s.id })));
+  const hasFtms = chars.some((c) => c.id === '2ad2');
+  const hasCP = ids.has('1818');
+  const hasCSC = ids.has('1816');
+  const vendorNotify = chars.filter((c) => !isStandardService(c.svc) && (c.props.includes('notify') || c.props.includes('indicate')));
+  const stdPackets = (chrCount['2ad2'] || 0) + (chrCount['2a63'] || 0) + (chrCount['2a5b'] || 0);
+  const vendorPackets = vendorNotify.reduce((n, c) => n + (chrCount[c.id] || 0), 0);
+  const lines = [];
+  let cls = 'ok';
+
+  if (hasFtms) {
+    title.textContent = '표준 FTMS 자전거예요. 바로 게임에 쓸 수 있어요';
+    const f = info.features;
+    if (f?.canSimulation) lines.push('자전거가 "언덕 시뮬레이션"을 지원한다고 알려왔어요. 아래 저항 테스트로 페달이 진짜 무거워지는지 확인해보세요.');
+    else if (f?.canResistance || f?.canPower) lines.push('자전거가 목표 저항/파워 제어를 지원한다고 알려왔어요. 아래 저항 테스트로 확인해보세요.');
+    else if (conn.cp) lines.push('저항 제어 채널은 있는데 지원 기능 목록엔 안 나와요. 아래 테스트를 눌러보면 확실해져요.');
+    else lines.push('자동 저항 제어는 지원하지 않아요. 저항은 손잡이로 직접 바꾸고, 게임에선 오르막에서 속도가 줄어드는 식으로 표현하면 돼요.');
+  } else if (hasCP || hasCSC) {
+    title.textContent = hasCP ? '표준 파워미터 규격이에요. 바로 게임에 쓸 수 있어요' : '표준 속도/케이던스 센서 규격이에요';
+    if (!hasCP) lines.push('케이던스(페달 회전)는 정확하게 들어와요. 파워는 저항 단계와 케이던스로 추정해서 쓸게요.');
+  } else if (vendorNotify.length) {
+    cls = 'warn';
+    title.textContent = '제조사 전용 규격이에요. 분석이 필요해요';
+    lines.push('표준 규격은 없지만 데이터 채널은 있어요. 페달을 밟아 신호를 확인하고, 공유용 보고서에서 감지된 채널 수를 확인할 수 있어요.');
+    if (!vendorPackets) lines.push('아직 패킷이 하나도 안 들어왔어요. 전용 앱이 보내는 "시작" 명령이 있어야 데이터를 내보내는 자전거일 수도 있어요.');
+  } else {
+    cls = 'bad';
+    title.textContent = '읽을 수 있는 데이터 채널이 없어요';
+    lines.push('"모든 블루투스 기기 보기"로 다시 연결해보거나, 보고서를 복사해서 보내주세요. 블루투스가 없는 모델이면 2~3만원짜리 케이던스 센서를 크랭크에 붙이는 방법이 있어요.');
+  }
+  if ((hasFtms || hasCP || hasCSC) && !stdPackets) lines.push('아직 숫자가 안 들어왔어요. 페달을 밟아보세요.');
+  box.className = `panel ${cls}`;
+  body.replaceChildren(...lines.map((t) => el('p', t)));
+  $('#cp-panel').hidden = !conn.cp;
+}
+
+// ---- 기기 정보 / 서비스 목록 ----
+function renderInfo() {
+  const info = conn.info;
+  const rows = [
+    ['배터리', info.battery != null ? `${info.battery}%` : null],
+    ['측정 기능', info.features?.machine.join(', ')],
+    ['제어 기능', info.features ? (info.features.target.join(', ') || '없음') : null],
+    ['저항 범위', info.resistanceRange ? `${info.resistanceRange.min} ~ ${info.resistanceRange.max} (단위 ${info.resistanceRange.step})` : null]];
+  $('#info').replaceChildren(...rows.filter(([, v]) => v).flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
+  renderServices();
+}
+
+function renderServices() {
+  if (!conn?.info.services.length) return;
+  const wrap = $('#services');
+  wrap.classList.remove('muted');
+  wrap.replaceChildren(...conn.info.services.map((svc) => {
+    const d = el('div', '', 'svc');
+    const head = el('div', '', 'svc-name');
+    head.append(el('code', svc.id), ` ${nameOf(svc.id)}`);
+    head.append(isStandardService(svc.id) ? el('span', '표준', 'tag std') : el('span', '전용', 'tag vendor'));
+    const ul = document.createElement('ul');
+    for (const c of svc.chars) {
+      const li = document.createElement('li');
+      li.append(el('code', c.id), ` ${nameOf(c.id)} [${c.props.join(', ')}]`);
+      if (chrCount[c.id]) li.append(' ', el('span', `${chrCount[c.id]}개`, 'cnt'));
+      ul.append(li);
+    }
+    d.append(head, ul);
+    return d;
+  }));
+}
+
+// ---- 로그 ----
+const time = (t) => {
+  const d = new Date(t);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')
+    + '.' + String(d.getMilliseconds()).padStart(3, '0');
+};
+const summary = (p) => Object.entries(p).filter(([k]) => LABELS[k])
+  .map(([k, v]) => `${LABELS[k][0]} ${Number.isInteger(v) ? v : v.toFixed(1)}${LABELS[k][1]}`).join(' · ');
+
+function line(e) {
+  const tail = [e.parsed && summary(e.parsed), e.note].filter(Boolean).join('  ');
+  return `${time(e.time)}  ${e.svc}/${e.chr}  ${e.hex || ''}${tail ? '  → ' + tail : ''}`;
+}
+
+let logTimer = 0;
+function scheduleLog() {
+  if (logTimer) return;
+  logTimer = setTimeout(() => { logTimer = 0; renderLog(); renderServices(); }, 250);
+}
+function renderLog() {
+  $('#log').textContent = log.length ? log.slice(-80).reverse().map(line).join('\n') : '아직 받은 패킷이 없어요.';
+}
+
+function report() {
+  if (!conn) return '아직 연결한 기기가 없어요.';
+  const info = conn.info;
+  const out = ['=== 실내자전거 연결 보고서 ==='];
+  if (info.features) out.push(`측정 기능: ${info.features.machine.join(', ')}`, `제어 기능: ${info.features.target.join(', ') || '없음'}`);
+  if (info.resistanceRange) out.push(`저항 범위: ${JSON.stringify(info.resistanceRange)}`);
+  out.push('', '[표준 서비스]');
+  let vendorServices = 0;
+  let vendorChannels = 0;
+  for (const s of info.services) {
+    if (!isStandardService(s.id)) {
+      vendorServices++;
+      vendorChannels += s.chars.filter((c) => c.props.includes('notify') || c.props.includes('indicate')).length;
+      continue;
+    }
+    out.push(nameOf(s.id));
+    for (const c of s.chars) {
+      const name = nameOf(c.id);
+      if (name) out.push(`   ${name} [${c.props.join(', ')}] 패킷 ${chrCount[c.id] || 0}개`);
+    }
+  }
+  out.push('', `제조사 전용 서비스 ${vendorServices}개, 알림 채널 ${vendorChannels}개`);
+  return out.join('\n');
+}
+
+async function copyReport() {
+  const text = report();
+  try { await navigator.clipboard.writeText(text); flash('#btn-copy', '복사됨!'); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    flash('#btn-copy', '복사됨!');
+  }
+}
+function saveReport() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([report()], { type: 'text/plain;charset=utf-8' }));
+  a.download = `자전거-보고서-${Date.now()}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function flash(sel, text) {
+  const b = $(sel); const old = b.textContent; b.textContent = text; setTimeout(() => (b.textContent = old), 1200);
+}
+
+// ---- 저항 제어 테스트 ----
+async function cp(label, fn) {
+  // 자전거가 대답하면 onControl이 응답을 보여주고, 3초 안에 대답이 없으면 여기서 알려준다
+  try { const r = await fn(); if (r?.result === 0) cpNote(false, `${label}: 자전거 응답 없음 (3초)`); }
+  catch (e) { cpNote(false, `${label} 실패: ${e.message}`); }
+}
+$('#cp-take').onclick = () => cp('제어 권한 요청', async () => {
+  const r = await conn.requestControl();
+  if (r.result === 0) cpNote(false, '제어 권한 요청: 자전거 응답 없음 (3초)');
+  return conn.start();
+});
+for (const b of $$('[data-grade]')) b.onclick = () => cp(`경사 ${b.dataset.grade}%`, () => conn.setSimulation(+b.dataset.grade));
+for (const b of $$('[data-power]')) b.onclick = () => cp(`ERG ${b.dataset.power}W`, () => conn.setTargetPower(+b.dataset.power));
+for (const b of $$('[data-res]')) b.onclick = () => {
+  const r = conn.info.resistanceRange ?? { min: 0, max: 20 };
+  const level = b.dataset.res === 'low' ? r.min + (r.max - r.min) * 0.15 : r.min + (r.max - r.min) * 0.8;
+  cp(`저항 ${level.toFixed(1)}`, () => conn.setTargetResistance(level));
+};
+
+// ---- 가상 자전거 페달 ----
+function nudge(d) {
+  if (!(conn instanceof SimulatedBike)) return;
+  conn.targetCadence = Math.max(0, Math.min(130, conn.targetCadence + d));
+  $('#sim-cad').textContent = conn.targetCadence;
+}
+$('#sim-up').onclick = () => nudge(10);
+$('#sim-down').onclick = () => nudge(-10);
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowUp') { nudge(10); e.preventDefault(); }
+  if (e.key === 'ArrowDown') { nudge(-10); e.preventDefault(); }
+});
+
+$('#btn-fit').onclick = () => start('fit');
+$('#btn-all').onclick = () => start('all');
+$('#btn-sim').onclick = () => start('sim');
+$('#btn-off').onclick = () => conn?.disconnect();
+$('#btn-copy').onclick = copyReport;
+$('#btn-save').onclick = saveReport;
+$('#btn-clear').onclick = () => { log = []; renderLog(); };
+
+setInterval(() => {
+  const now = Date.now();
+  recent = recent.filter((t) => now - t < 1000);
+  $('#rate').textContent = conn && recent.length ? `초당 ${recent.length}개 수신` : '';
+  renderTiles();
+  if (conn?.info.services.length) renderVerdict($('#status').classList[1], $('#status').title);
+}, 1000);
+</script>
+</body>
+</html>

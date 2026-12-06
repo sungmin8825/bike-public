@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>방구석 라이드</title>
+<style>
+  :root {
+    --glass: rgba(14, 19, 26, 0.72); --glass2: rgba(255, 255, 255, 0.08); --line: rgba(255, 255, 255, 0.12);
+    --text: #f1f5f9; --dim: #9fb0c2; --accent: #ff7a1a; --ok: #3ccf7a; --warn: #ffc23d; --bad: #ff5d5d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1419; color: var(--text);
+    font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif; }
+  #view, #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #fx { pointer-events: none; }
+  [hidden] { display: none !important; }
+  b, .num { font-variant-numeric: tabular-nums; }
+  i { font-style: normal; color: var(--dim); font-size: .62em; margin-left: 3px; font-weight: 500; }
+  .card { background: var(--glass); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(6px); }
+  .k { color: var(--dim); font-size: 12px; }
+  .muted { color: var(--dim); }
+  .small { font-size: 13px; }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .hud-row { position: absolute; top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .stats-left { padding: 10px 14px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; min-width: 190px; }
+  .stats-left > div { display: contents; }
+  .stats-left b { font-size: 20px; text-align: right; }
+  .stats-left .k { align-self: center; font-size: 13px; }
+  .power { padding: 8px 22px 10px; text-align: center; min-width: 300px; }
+  .power-val b { font-size: 64px; font-weight: 800; line-height: 1; }
+  .power-val i { font-size: 22px; }
+  .zone { height: 6px; border-radius: 3px; background: var(--glass2); margin: 6px 0 8px; overflow: hidden; }
+  #h-zone { height: 100%; width: 0; border-radius: 3px; transition: width .3s, background .3s; }
+  .power-sub { display: flex; justify-content: space-between; gap: 18px; }
+  .power-sub b { font-size: 24px; }
+  .grade { padding: 10px 18px; text-align: center; min-width: 130px; }
+  .grade b { display: block; font-size: 40px; font-weight: 800; line-height: 1.1; }
+  .riders { position: absolute; right: 16px; top: 140px; width: 230px; padding: 6px 0; font-size: 14px; }
+  .rider-row { display: flex; align-items: center; gap: 8px; padding: 4px 12px; }
+  .rider-row.me { background: rgba(255, 122, 26, 0.22); }
+  .rider-row .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .rider-row .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rider-row .w { color: var(--dim); width: 52px; text-align: right; }
+  .rider-row .gap { width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+  .segment { position: absolute; left: 50%; transform: translateX(-50%); top: 168px; padding: 8px 16px; font-size: 15px; white-space: nowrap; }
+  .segment .bar { height: 5px; background: var(--glass2); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .segment .bar div { height: 100%; background: var(--bad); }
+  .chips { position: absolute; left: 16px; bottom: 96px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 70%; }
+  .chip { padding: 4px 10px; border-radius: 999px; font-size: 13px; background: var(--glass); border: 1px solid var(--line); }
+  .chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); } .chip.bad { color: var(--bad); } .chip.hot { color: #7fd0ff; }
+  #h-profile { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 70px; width: calc(100% - 32px); }
+  .toasts { position: absolute; left: 50%; top: 210px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .toast { background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: 10px 18px; font-size: 17px; font-weight: 600;
+    animation: pop .25s ease-out; transition: opacity .5s; }
+  .toast.good { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
+  @keyframes pop { from { transform: translateY(-8px); opacity: 0; } }
+
+  /* ---- 메뉴/오버레이 ---- */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: linear-gradient(90deg, rgba(10, 14, 20, .82), rgba(10, 14, 20, .35)); overflow: auto; }
+  .panel { width: min(520px, 100%); background: rgba(15, 20, 27, .9); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; }
+  .overlay.left { justify-content: flex-start; }
+  .overlay.left .panel { margin-left: max(0px, 6vw); }
+  h1 { margin: 0; font-size: 30px; letter-spacing: -.01em; }
+  h1 span { color: var(--accent); }
+  h3 { margin: 18px 0 8px; font-size: 14px; color: var(--dim); font-weight: 600; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; border: 1px solid var(--line); background: rgba(255, 255, 255, .07); color: var(--text);
+    padding: 10px 16px; border-radius: 9px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--dim); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a0d00; font-weight: 700; }
+  button.big { width: 100%; font-size: 18px; padding: 13px; margin-top: 18px; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.selected { outline: 2px solid var(--accent); }
+  .status { margin-top: 8px; font-size: 14px; color: var(--dim); min-height: 1.4em; }
+  .caps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .live { margin-top: 6px; font-size: 15px; }
+  .form { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center; font-size: 15px; }
+  .form input[type=number] { width: 80px; font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: var(--text); }
+  .form input[type=range] { width: 160px; accent-color: var(--accent); vertical-align: middle; }
+  .form select { font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line); background: #1b232d; color: var(--text); }
+  #s-maxhr { width: 66px !important; }
+  .form input[type=checkbox] { accent-color: var(--accent); width: 17px; height: 17px; vertical-align: middle; }
+  .form .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .records { margin-top: 14px; font-size: 14px; color: var(--dim); }
+  .res-out { margin-top: 8px; font-size: 14px; line-height: 1.55; }
+  .res-out .ok { color: var(--ok); font-weight: 600; } .res-out .bad { color: var(--bad); font-weight: 600; }
+  .res-out .warn { color: var(--warn); } .res-out .hot { color: #7fd0ff; }
+  pre.log { margin: 0; max-height: 220px; overflow: auto; background: rgba(0, 0, 0, .35); border-radius: 8px; padding: 10px 12px;
+    font: 12.5px/1.55 Consolas, "D2Coding", monospace; color: #c4d0dc; white-space: pre-wrap; }
+  .foot { margin-top: 12px; display: flex; justify-content: space-between; font-size: 13px; }
+  .foot a { color: var(--dim); }
+  .sum-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0 6px; }
+  .sum-grid div { background: rgba(255, 255, 255, .05); border-radius: 10px; padding: 10px 12px; }
+  .sum-grid b { display: block; font-size: 22px; }
+  .best { color: var(--ok); font-weight: 600; }
+  kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-size: 13px; }
+  /* ---- 실제 영상 모드 ---- */
+  .vbox { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(61, 139, 255, .1); border: 1px solid rgba(61, 139, 255, .35); display: grid; gap: 8px; }
+  .vbox input:not([type]) { width: 100%; font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: var(--text); }
+  .vbox a { color: #7fc4ff; font-size: 14px; }
+  .vrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  #v-kmh { width: 60px; font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: var(--text); }
+  .filebtn { cursor: pointer; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, .07); }
+  #video-layer { position: fixed; inset: 0; overflow: hidden; background: #000; pointer-events: none; }
+  #video-layer iframe, #video-layer #yt { position: absolute; top: 50%; left: 50%; width: 100vw; height: 56.25vw; min-height: 100vh; min-width: 177.78vh; transform: translate(-50%, -50%); border: 0; }
+  #v-el { width: 100%; height: 100%; object-fit: cover; }
+  #hud.video .grade, #hud.video #h-riders, #hud.video #h-profile, #hud.video #h-seg { display: none; }
+  #hud.video .power { position: absolute; left: 50%; transform: translateX(-50%); }
+  #hud.clean > *:not(.toasts) { display: none !important; } /* H: 경치만 보기 */
+  .vmsg { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); max-width: min(560px, 90vw); text-align: center;
+    background: rgba(10, 14, 20, .78); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; font-size: 17px; font-weight: 600; pointer-events: none; }
+  .vplay { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); font-size: 22px; font-weight: 800; padding: 16px 28px;
+    border-radius: 14px; background: var(--accent); border-color: var(--accent); color: #1a0d00; box-shadow: 0 8px 30px rgba(0, 0, 0, .4); }
+  #v-preset { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(61, 139, 255, .5); background: #16263a; color: var(--text); }
+  #hud.video .chips { bottom: 16px; }
+
+  /* ---- 다이어트 코치 ---- */
+  .menu-wrap { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-left: max(0px, 5vw); }
+  .overlay.left .menu-wrap .panel { margin-left: 0; }
+  .panel.coach { width: min(400px, 100%); }
+  .today { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 122, 26, .12); border: 1px solid rgba(255, 122, 26, .35); }
+  .today.rest { background: rgba(60, 207, 122, .1); border-color: rgba(60, 207, 122, .35); }
+  .today .t1 { font-size: 20px; font-weight: 700; }
+  .today .t2 { font-size: 14px; color: var(--dim); margin-top: 2px; }
+  .today .done { color: var(--ok); font-weight: 700; margin-top: 6px; }
+  .stats4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stats4 div { background: rgba(255, 255, 255, .05); border-radius: 9px; padding: 7px 9px; }
+  .stats4 b { display: block; font-size: 15px; white-space: nowrap; }
+  .note { font-size: 14px; line-height: 1.6; color: #d7e0ea; background: rgba(255, 255, 255, .04); border-radius: 10px; padding: 10px 12px; }
+  #c-weight { width: 80px; font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: var(--text); }
+  .workout { position: absolute; left: 16px; top: 150px; width: 270px; padding: 10px 14px; }
+  .workout .w1 { font-size: 13px; color: var(--dim); }
+  .workout .w2 { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  .workout .w3 { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .workout .w4 { font-size: 14px; margin-top: 2px; }
+  .workout .w5 { font-size: 13px; color: var(--dim); margin-top: 4px; }
+  .workout .bar { height: 5px; background: var(--glass2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .workout .bar div { height: 100%; background: var(--accent); }
+  @media (max-width: 900px) {
+    .workout { top: auto; bottom: 130px; }
+    .riders { display: none; }
+    .power { min-width: 0; }
+    .power-val b { font-size: 46px; }
+    .stats-left { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="video-layer" hidden><div id="yt"></div><video id="v-el" muted playsinline loop hidden></video></div>
+<div id="v-msg" class="vmsg" hidden></div>
+<button id="v-play" class="vplay" hidden>▶ 클릭해서 영상 시작</button>
+<canvas id="fx"></canvas>
+
+<div id="hud" hidden>
+  <div class="hud-row">
+    <div class="card stats-left">
+      <div><span class="k">시간</span><b id="h-time">0:00</b></div>
+      <div><span class="k">거리</span><b><span id="h-dist">0.00</span><i>km</i></b></div>
+      <div><span class="k">상승</span><b><span id="h-elev">0</span><i>m</i></b></div>
+      <div><span class="k">랩</span><b><span id="h-lap">1</span><i id="h-laptime"></i></b></div>
+    </div>
+    <div class="card power">
+      <div class="power-val"><b id="h-power">0</b><i>W</i></div>
+      <div class="zone"><div id="h-zone"></div></div>
+      <div class="power-sub">
+        <span><b id="h-speed">0.0</b><i>km/h</i></span>
+        <span><b id="h-cad">0</b><i>rpm</i></span>
+        <span><b id="h-hr">–</b><i>bpm</i></span>
+      </div>
+    </div>
+    <div class="card grade"><span class="k">경사</span><b id="h-grade">0.0%</b></div>
+  </div>
+  <div class="card riders" id="h-riders"></div>
+  <div class="card segment" id="h-seg" hidden></div>
+  <div class="card workout" id="h-work" hidden></div>
+  <div class="toasts" id="h-toasts"></div>
+  <div class="chips" id="h-chips"></div>
+  <canvas id="h-profile"></canvas>
+</div>
+
+<div class="overlay left" id="menu">
+  <div class="menu-wrap">
+  <div class="panel">
+    <h1>방구석 <span>라이드</span></h1>
+    <div class="muted small">실내자전거로 달리는 3D 라이딩 · 한 바퀴 <span id="m-course"></span></div>
+
+    <h3>1. 자전거</h3>
+    <div class="buttons">
+      <button class="primary" id="m-connect">자전거 연결</button>
+      <button id="m-keyboard">키보드로 타보기</button>
+      <button id="m-hr">심박계 연결 (선택)</button>
+    </div>
+    <div class="status" id="m-hr-status"></div>
+    <div class="status" id="m-status">콘솔을 켜고 페달을 몇 바퀴 돌린 다음 연결하세요. 휴대폰 앱 연결은 먼저 끊어주세요.</div>
+    <div class="caps" id="m-caps"></div>
+    <div class="live" id="m-live"></div>
+    <div id="m-res" hidden>
+      <button id="m-restest" style="margin-top:10px">언덕 저항 테스트</button>
+      <div id="m-res-out" class="res-out"></div>
+    </div>
+
+    <h3>2. 설정</h3>
+    <div class="form">
+      <label for="s-course">코스</label>
+      <div class="row"><select id="s-course">
+        <option value="beach">해변 (바닷가 평지 + 작은 언덕)</option>
+        <option value="mountain">산 (1.6km 업힐)</option>
+        <option value="video">실제 영상 (하와이 등 · 유튜브/파일)</option>
+      </select></div>
+      <label for="s-view">시점</label>
+      <div class="row"><select id="s-view"></select> <button id="m-full" style="padding:4px 10px;font-size:13px">전체화면</button></div>
+      <label for="s-weight">몸무게</label>
+      <div class="row"><input id="s-weight" type="number" min="30" max="160"> kg</div>
+      <label for="s-ftp">FTP</label>
+      <div class="row"><input id="s-ftp" type="number" min="50" max="500"> W <span class="muted small">모르면 150 그대로 (봇 속도 기준)</span></div>
+      <label for="s-bots">같이 달릴 봇</label>
+      <div class="row"><input id="s-bots" type="range" min="0" max="6"> <b id="s-bots-v"></b>명</div>
+      <label for="s-autores">언덕 저항</label>
+      <div class="row"><input id="s-autores" type="checkbox"> <span id="s-autores-label" class="small">오르막에서 페달 자동으로 무겁게</span></div>
+      <label for="s-diff">저항 강도</label>
+      <div class="row"><input id="s-diff" type="range" min="0" max="100" step="10"> <b id="s-diff-v"></b>%</div>
+      <label for="s-speed">속도감</label>
+      <div class="row"><select id="s-speed">
+        <option value="1">현실 (1배)</option>
+        <option value="1.6">신나게 (1.6배)</option>
+        <option value="2.2">터보 (2.2배)</option>
+      </select></div>
+      <label for="s-hrboost">심박 부스트</label>
+      <div class="row"><input id="s-hrboost" type="checkbox"> <span class="small">심박이 오를수록 빨라짐 · 최대 심박</span> <input id="s-maxhr" type="number" min="120" max="220"></div>
+      <label for="s-sound">소리</label>
+      <div class="row"><input id="s-sound" type="checkbox"> <span class="small">바람 소리 · 추월할 때 휙</span></div>
+    </div>
+
+    <div id="v-box" class="vbox" hidden>
+      <div class="small muted">실제 라이딩 영상이 내 페달 속도에 맞춰 재생돼요. 빨리 밟으면 빨리 감기, 멈추면 멈춤.</div>
+      <select id="v-preset">
+        <option value="">🌺 하와이 영상 바로 고르기</option>
+        <optgroup label="자전거 타는 시점 (사람 많은 와이키키)">
+          <option value="mmFPgbIvkWk" data-kmh="15">와이키키 자전거 라이딩 4K</option>
+          <option value="f3LDVA0Ifs4" data-kmh="15">해변 따라 노을 라이딩 4K HDR</option>
+          <option value="3MIpdiwX0bU" data-kmh="15">와이키키 → 카피올라니 공원 4K</option>
+          <option value="Z94WdUlZnog" data-kmh="15">와이키키 공유자전거 라이딩 4K 60fps</option>
+          <option value="JNWGPx1k3xU" data-kmh="18">호놀룰루 쉬지 않고 달리기 4K</option>
+          <option value="3Ux1tZkVU6c" data-kmh="15">와이키키 → 알라모아나 → 다운타운 4K</option>
+        </optgroup>
+        <optgroup label="해안도로 드라이브 시점 (빠르게 달리는 느낌)">
+          <option value="DRQBW6-EKYY" data-kmh="45">오아후 해안 일주 (와이키키·마카푸우) 4K</option>
+          <option value="fev2FfMrzoU" data-kmh="35">호놀룰루 → 다이아몬드 헤드 4K</option>
+          <option value="zpOl1K6uvk4" data-kmh="45">와이마날로 → 와이키키 해안 4K</option>
+          <option value="SHWNnRGL_5A" data-kmh="45">해 뜨는 오아후 해안도로 4K</option>
+          <option value="e98rUhiyA9k" data-kmh="50">오아후 해안 + 노스쇼어 3시간 4K</option>
+        </optgroup>
+      </select>
+      <input id="v-url" placeholder="유튜브 주소 붙여넣기 (https://youtu.be/...)">
+      <div class="vrow">
+        <a href="https://www.youtube.com/results?search_query=hawaii+cycling+pov+4k" target="_blank" rel="noopener">유튜브에서 하와이 라이딩 영상 찾기 ↗</a>
+        <span class="muted">또는</span>
+        <label class="filebtn">영상 파일 열기<input id="v-file" type="file" accept="video/*" hidden></label>
+      </div>
+      <div class="vrow small">영상 속 속도 <input id="v-kmh" type="number" min="5" max="60"> km/h <span class="muted">내 속도가 이보다 빠르면 영상이 빨라져요</span></div>
+      <label class="vrow small"><input id="v-sound" type="checkbox" style="accent-color:var(--accent)"> 영상 소리 듣기 (빨리 밟으면 소리도 빨라져요)</label>
+      <div id="v-status" class="small"></div>
+    </div>
+
+    <button class="primary big" id="m-start" disabled>코스 만드는 중...</button>
+    <div class="records" id="m-records"></div>
+    <div class="foot"><span class="muted"><kbd>C</kbd> 시점 · <kbd>F</kbd> 전체화면 · <kbd>H</kbd> 정보 숨기기 · <kbd>Esc</kbd> 일시정지 · 키보드 모드 <kbd>↑</kbd><kbd>↓</kbd> 파워</span><a href="test.html">연결 테스트</a></div>
+  </div>
+
+  <div class="panel coach">
+    <h1>오늘의 <span>운동</span></h1>
+    <div class="muted small" id="c-week">계획 불러오는 중...</div>
+    <div class="today" id="c-today"></div>
+    <label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="s-plan" style="accent-color:var(--accent);vertical-align:middle"> 오늘의 운동대로 타기 (달리는 중에 단계 안내가 나와요)</label>
+    <h3>이번 주</h3>
+    <div class="stats4" id="c-stats"></div>
+    <h3>몸무게</h3>
+    <div class="row" style="display:flex;gap:8px;align-items:center"><input id="c-weight" type="number" step="0.1" min="30" max="200"> kg <button id="c-weight-save">기록</button></div>
+    <div class="small muted" id="c-body" style="margin-top:6px"></div>
+    <div class="small" id="c-goal" style="margin-top:6px;white-space:pre-line;color:#ffd9b8"></div>
+    <h3>코치 한마디</h3>
+    <div class="note" id="c-note"></div>
+    <div class="small muted" id="c-save" style="margin-top:8px"></div>
+  </div>
+  </div>
+</div>
+
+<div class="overlay" id="pause" hidden>
+  <div class="panel">
+    <h1>일시정지</h1>
+    <div class="muted small" style="margin-top:4px">달리던 기록은 그대로 있어요.</div>
+    <div class="buttons" style="margin-top:18px">
+      <button class="primary" id="p-resume">계속 달리기</button>
+      <button id="p-end">그만 타고 기록 보기</button>
+    </div>
+    <div id="p-trainer" hidden>
+      <h3>언덕 저항 기록 <button id="p-copy" style="padding:3px 10px;font-size:13px;margin-left:6px">기록 복사</button></h3>
+      <pre id="p-log" class="log"></pre>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="summary" hidden>
+  <div class="panel">
+    <h1>라이드 <span>완료</span></h1>
+    <div class="sum-grid" id="sum-grid"></div>
+    <div id="sum-best" class="small"></div>
+    <div id="sum-plan" class="small" style="margin-top:6px"></div>
+    <div id="sum-save" class="small muted" style="margin-top:6px"></div>
+    <div class="buttons" style="margin-top:18px">
+      <button class="primary" id="sum-again">한 번 더</button>
+      <button id="sum-menu">메뉴로</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
